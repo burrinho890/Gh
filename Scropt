@@ -1,0 +1,734 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+-- Configurações
+local TELEPORT_DELAY = 0.5
+local MAX_DISTANCE = 9999
+
+-- Estado do script
+local isEnabled = false
+local isGUIVisible = false
+local teleportLoop = nil
+
+-- Criar a GUI principal
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "KaiosoScriptsGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Background escuro quando a GUI está aberta
+local BackgroundOverlay = Instance.new("Frame")
+BackgroundOverlay.Name = "BackgroundOverlay"
+BackgroundOverlay.Size = UDim2.new(1, 0, 1, 0)
+BackgroundOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+BackgroundOverlay.BackgroundTransparency = 0.8
+BackgroundOverlay.Visible = false
+BackgroundOverlay.ZIndex = 1
+BackgroundOverlay.Parent = ScreenGui
+
+-- Container principal
+local MainContainer = Instance.new("Frame")
+MainContainer.Name = "MainContainer"
+MainContainer.Size = UDim2.new(0, 400, 0, 320)
+MainContainer.Position = UDim2.new(0.5, -200, 0.5, -160)
+MainContainer.AnchorPoint = Vector2.new(0.5, 0.5)
+MainContainer.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+MainContainer.BorderSizePixel = 0
+MainContainer.Visible = false
+MainContainer.ZIndex = 2
+MainContainer.Parent = ScreenGui
+
+-- Efeito de vidro (Glassmorphism)
+local GlassEffect = Instance.new("Frame")
+GlassEffect.Name = "GlassEffect"
+GlassEffect.Size = UDim2.new(1, 0, 1, 0)
+GlassEffect.BackgroundTransparency = 0.95
+GlassEffect.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+GlassEffect.BorderSizePixel = 0
+GlassEffect.Parent = MainContainer
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 16)
+UICorner.Parent = MainContainer
+
+-- Sombra premium
+local DropShadow = Instance.new("ImageLabel")
+DropShadow.Name = "DropShadow"
+DropShadow.Size = UDim2.new(1, 20, 1, 20)
+DropShadow.Position = UDim2.new(0, -10, 0, -10)
+DropShadow.BackgroundTransparency = 1
+DropShadow.Image = "rbxassetid://5554236805"
+DropShadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+DropShadow.ImageTransparency = 0.8
+DropShadow.ScaleType = Enum.ScaleType.Slice
+DropShadow.SliceCenter = Rect.new(23, 23, 277, 277)
+DropShadow.ZIndex = 1
+DropShadow.Parent = MainContainer
+
+-- Barra de título premium
+local TitleBar = Instance.new("Frame")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, -32, 0, 60)
+TitleBar.Position = UDim2.new(0, 16, 0, 16)
+TitleBar.BackgroundTransparency = 1
+TitleBar.Parent = MainContainer
+
+-- Logo e título
+local LogoContainer = Instance.new("Frame")
+LogoContainer.Name = "LogoContainer"
+LogoContainer.Size = UDim2.new(0, 40, 0, 40)
+LogoContainer.Position = UDim2.new(0, 0, 0.5, -20)
+LogoContainer.AnchorPoint = Vector2.new(0, 0.5)
+LogoContainer.BackgroundColor3 = Color3.fromRGB(120, 80, 220)
+LogoContainer.BackgroundTransparency = 0.2
+LogoContainer.Parent = TitleBar
+
+local LogoCorner = Instance.new("UICorner")
+LogoCorner.CornerRadius = UDim.new(0, 10)
+LogoCorner.Parent = LogoContainer
+
+local LogoText = Instance.new("TextLabel")
+LogoText.Name = "LogoText"
+LogoText.Size = UDim2.new(1, 0, 1, 0)
+LogoText.BackgroundTransparency = 1
+LogoText.Text = "K"
+LogoText.TextColor3 = Color3.fromRGB(255, 255, 255)
+LogoText.TextSize = 22
+LogoText.Font = Enum.Font.GothamBold
+LogoText.Parent = LogoContainer
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Name = "TitleLabel"
+TitleLabel.Size = UDim2.new(1, -50, 1, 0)
+TitleLabel.Position = UDim2.new(0, 50, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "Kaioso Scripts"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 24
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TitleBar
+
+local SubtitleLabel = Instance.new("TextLabel")
+SubtitleLabel.Name = "SubtitleLabel"
+SubtitleLabel.Size = UDim2.new(1, -50, 0, 20)
+SubtitleLabel.Position = UDim2.new(0, 50, 1, -20)
+SubtitleLabel.BackgroundTransparency = 1
+SubtitleLabel.Text = "Auto Teleport System"
+SubtitleLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+SubtitleLabel.TextSize = 14
+SubtitleLabel.Font = Enum.Font.Gotham
+SubtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+SubtitleLabel.Parent = TitleBar
+
+-- Botão de fechar premium
+local CloseButton = Instance.new("ImageButton")
+CloseButton.Name = "CloseButton"
+CloseButton.Size = UDim2.new(0, 32, 0, 32)
+CloseButton.Position = UDim2.new(1, -32, 0.5, -16)
+CloseButton.AnchorPoint = Vector2.new(0.5, 0.5)
+CloseButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+CloseButton.BackgroundTransparency = 0.7
+CloseButton.Image = "rbxassetid://3926305904"
+CloseButton.ImageRectOffset = Vector2.new(284, 4)
+CloseButton.ImageRectSize = Vector2.new(24, 24)
+CloseButton.ImageColor3 = Color3.fromRGB(200, 200, 200)
+CloseButton.Parent = TitleBar
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 8)
+CloseCorner.Parent = CloseButton
+
+-- Separador
+local Separator = Instance.new("Frame")
+Separator.Name = "Separator"
+Separator.Size = UDim2.new(1, -32, 0, 1)
+Separator.Position = UDim2.new(0, 16, 0, 90)
+Separator.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+Separator.BackgroundTransparency = 0.7
+Separator.BorderSizePixel = 0
+Separator.Parent = MainContainer
+
+-- Conteúdo principal
+local ContentFrame = Instance.new("Frame")
+ContentFrame.Name = "ContentFrame"
+ContentFrame.Size = UDim2.new(1, -32, 1, -130)
+ContentFrame.Position = UDim2.new(0, 16, 0, 105)
+ContentFrame.BackgroundTransparency = 1
+ContentFrame.Parent = MainContainer
+
+-- Status card
+local StatusCard = Instance.new("Frame")
+StatusCard.Name = "StatusCard"
+StatusCard.Size = UDim2.new(1, 0, 0, 80)
+StatusCard.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+StatusCard.BackgroundTransparency = 0.8
+StatusCard.Parent = ContentFrame
+
+local StatusCorner = Instance.new("UICorner")
+StatusCorner.CornerRadius = UDim.new(0, 12)
+StatusCorner.Parent = StatusCard
+
+local StatusTitle = Instance.new("TextLabel")
+StatusTitle.Name = "StatusTitle"
+StatusTitle.Size = UDim2.new(1, -20, 0, 24)
+StatusTitle.Position = UDim2.new(0, 10, 0, 10)
+StatusTitle.BackgroundTransparency = 1
+StatusTitle.Text = "STATUS DO SISTEMA"
+StatusTitle.TextColor3 = Color3.fromRGB(180, 180, 180)
+StatusTitle.TextSize = 12
+StatusTitle.Font = Enum.Font.GothamMedium
+StatusTitle.TextXAlignment = Enum.TextXAlignment.Left
+StatusTitle.Parent = StatusCard
+
+local StatusIndicator = Instance.new("Frame")
+StatusIndicator.Name = "StatusIndicator"
+StatusIndicator.Size = UDim2.new(0, 16, 0, 16)
+StatusIndicator.Position = UDim2.new(0, 10, 0, 40)
+StatusIndicator.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+StatusIndicator.Parent = StatusCard
+
+local IndicatorCorner = Instance.new("UICorner")
+IndicatorCorner.CornerRadius = UDim.new(1, 0)
+IndicatorCorner.Parent = StatusIndicator
+
+local StatusText = Instance.new("TextLabel")
+StatusText.Name = "StatusText"
+StatusText.Size = UDim2.new(1, -40, 0, 20)
+StatusText.Position = UDim2.new(0, 35, 0, 39)
+StatusText.BackgroundTransparency = 1
+StatusText.Text = "DESATIVADO"
+StatusText.TextColor3 = Color3.fromRGB(220, 60, 60)
+StatusText.TextSize = 16
+StatusText.Font = Enum.Font.GothamBold
+StatusText.TextXAlignment = Enum.TextXAlignment.Left
+StatusText.Parent = StatusCard
+
+local StatusDescription = Instance.new("TextLabel")
+StatusDescription.Name = "StatusDescription"
+StatusDescription.Size = UDim2.new(1, -20, 0, 16)
+StatusDescription.Position = UDim2.new(0, 10, 0, 62)
+StatusDescription.BackgroundTransparency = 1
+StatusDescription.Text = "Teleporte automático para GasPlace"
+StatusDescription.TextColor3 = Color3.fromRGB(150, 150, 150)
+StatusDescription.TextSize = 12
+StatusDescription.Font = Enum.Font.Gotham
+StatusDescription.TextXAlignment = Enum.TextXAlignment.Left
+StatusDescription.Parent = StatusCard
+
+-- Contador de teleportes
+local TeleportCounter = Instance.new("Frame")
+TeleportCounter.Name = "TeleportCounter"
+TeleportCounter.Size = UDim2.new(0.5, -5, 0, 70)
+TeleportCounter.Position = UDim2.new(0, 0, 0, 90)
+TeleportCounter.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+TeleportCounter.BackgroundTransparency = 0.8
+TeleportCounter.Parent = ContentFrame
+
+local CounterCorner = Instance.new("UICorner")
+CounterCorner.CornerRadius = UDim.new(0, 12)
+CounterCorner.Parent = TeleportCounter
+
+local CounterIcon = Instance.new("ImageLabel")
+CounterIcon.Name = "CounterIcon"
+CounterIcon.Size = UDim2.new(0, 30, 0, 30)
+CounterIcon.Position = UDim2.new(0, 15, 0, 15)
+CounterIcon.BackgroundTransparency = 1
+CounterIcon.Image = "rbxassetid://3926305904"
+CounterIcon.ImageRectOffset = Vector2.new(4, 404)
+CounterIcon.ImageRectSize = Vector2.new(36, 36)
+CounterIcon.ImageColor3 = Color3.fromRGB(120, 180, 255)
+CounterIcon.Parent = TeleportCounter
+
+local CounterTitle = Instance.new("TextLabel")
+CounterTitle.Name = "CounterTitle"
+CounterTitle.Size = UDim2.new(1, -60, 0, 20)
+CounterTitle.Position = UDim2.new(0, 60, 0, 15)
+CounterTitle.BackgroundTransparency = 1
+CounterTitle.Text = "TELEPORTES"
+CounterTitle.TextColor3 = Color3.fromRGB(180, 180, 180)
+CounterTitle.TextSize = 12
+CounterTitle.Font = Enum.Font.GothamMedium
+CounterTitle.TextXAlignment = Enum.TextXAlignment.Left
+CounterTitle.Parent = TeleportCounter
+
+local CounterValue = Instance.new("TextLabel")
+CounterValue.Name = "CounterValue"
+CounterValue.Size = UDim2.new(1, -60, 0, 30)
+CounterValue.Position = UDim2.new(0, 60, 0, 30)
+CounterValue.BackgroundTransparency = 1
+CounterValue.Text = "0"
+CounterValue.TextColor3 = Color3.fromRGB(255, 255, 255)
+CounterValue.TextSize = 24
+CounterValue.Font = Enum.Font.GothamBold
+CounterValue.TextXAlignment = Enum.TextXAlignment.Left
+CounterValue.Parent = TeleportCounter
+
+-- Botão toggle principal
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Size = UDim2.new(0.5, -5, 0, 70)
+ToggleButton.Position = UDim2.new(0.5, 5, 0, 90)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+ToggleButton.Text = "INICIAR"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 16
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Parent = ContentFrame
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 12)
+ToggleCorner.Parent = ToggleButton
+
+local ToggleIcon = Instance.new("ImageLabel")
+ToggleIcon.Name = "ToggleIcon"
+ToggleIcon.Size = UDim2.new(0, 30, 0, 30)
+ToggleIcon.Position = UDim2.new(0, 15, 0, 20)
+ToggleIcon.BackgroundTransparency = 1
+ToggleIcon.Image = "rbxassetid://3926307971"
+ToggleIcon.ImageRectOffset = Vector2.new(688, 208)
+ToggleIcon.ImageRectSize = Vector2.new(48, 48)
+ToggleIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
+ToggleIcon.Parent = ToggleButton
+
+-- Configurações
+local SettingsFrame = Instance.new("Frame")
+SettingsFrame.Name = "SettingsFrame"
+SettingsFrame.Size = UDim2.new(1, 0, 0, 50)
+SettingsFrame.Position = UDim2.new(0, 0, 1, -50)
+SettingsFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+SettingsFrame.BackgroundTransparency = 0.8
+SettingsFrame.Parent = ContentFrame
+
+local SettingsCorner = Instance.new("UICorner")
+SettingsCorner.CornerRadius = UDim.new(0, 12)
+SettingsCorner.Parent = SettingsFrame
+
+local DelayLabel = Instance.new("TextLabel")
+DelayLabel.Name = "DelayLabel"
+DelayLabel.Size = UDim2.new(0.5, -10, 1, 0)
+DelayLabel.Position = UDim2.new(0, 10, 0, 0)
+DelayLabel.BackgroundTransparency = 1
+DelayLabel.Text = "Delay: 0.5s"
+DelayLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+DelayLabel.TextSize = 14
+DelayLabel.Font = Enum.Font.Gotham
+DelayLabel.TextXAlignment = Enum.TextXAlignment.Left
+DelayLabel.Parent = SettingsFrame
+
+local LocationLabel = Instance.new("TextLabel")
+LocationLabel.Name = "LocationLabel"
+LocationLabel.Size = UDim2.new(0.5, -10, 1, 0)
+LocationLabel.Position = UDim2.new(0.5, 10, 0, 0)
+LocationLabel.BackgroundTransparency = 1
+LocationLabel.Text = "GasPlace Slot 4"
+LocationLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+LocationLabel.TextSize = 14
+LocationLabel.Font = Enum.Font.Gotham
+LocationLabel.TextXAlignment = Enum.TextXAlignment.Right
+LocationLabel.Parent = SettingsFrame
+
+-- Ícone flutuante
+local FloatingIcon = Instance.new("ImageButton")
+FloatingIcon.Name = "FloatingIcon"
+FloatingIcon.Size = UDim2.new(0, 60, 0, 60)
+FloatingIcon.Position = UDim2.new(0, 20, 0.5, -30)
+FloatingIcon.AnchorPoint = Vector2.new(0, 0.5)
+FloatingIcon.BackgroundColor3 = Color3.fromRGB(120, 80, 220)
+FloatingIcon.Image = ""
+FloatingIcon.Parent = ScreenGui
+
+local FloatingCorner = Instance.new("UICorner")
+FloatingCorner.CornerRadius = UDim.new(1, 0)
+FloatingCorner.Parent = FloatingIcon
+
+local FloatingShadow = Instance.new("ImageLabel")
+FloatingShadow.Name = "FloatingShadow"
+FloatingShadow.Size = UDim2.new(1, 20, 1, 20)
+FloatingShadow.Position = UDim2.new(0, -10, 0, -10)
+FloatingShadow.BackgroundTransparency = 1
+FloatingShadow.Image = "rbxassetid://5554236805"
+FloatingShadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+FloatingShadow.ImageTransparency = 0.6
+FloatingShadow.ScaleType = Enum.ScaleType.Slice
+FloatingShadow.SliceCenter = Rect.new(23, 23, 277, 277)
+FloatingShadow.Parent = FloatingIcon
+
+local IconLabel = Instance.new("TextLabel")
+IconLabel.Name = "IconLabel"
+IconLabel.Size = UDim2.new(1, 0, 1, 0)
+IconLabel.BackgroundTransparency = 1
+IconLabel.Text = "K"
+IconLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+IconLabel.TextSize = 24
+IconLabel.Font = Enum.Font.GothamBold
+IconLabel.Parent = FloatingIcon
+
+-- Variáveis
+local teleportCount = 0
+local pulseAnimation = nil
+
+-- Função para obter a parte alvo no GasPlace
+local function getTargetPart()
+    local mapaGeral = workspace:FindFirstChild("MapaGeral")
+    if not mapaGeral then
+        warn("MapaGeral não encontrado!")
+        return nil
+    end
+    
+    local gasPlace = mapaGeral:FindFirstChild("GasPlace")
+    if not gasPlace then
+        warn("GasPlace não encontrado!")
+        return nil
+    end
+    
+    local children = gasPlace:GetChildren()
+    if #children >= 4 then
+        return children[4]
+    else
+        warn("GasPlace não tem 4 ou mais filhos!")
+        return nil
+    end
+end
+
+-- Função para encontrar e ativar ProximityPrompts
+local function activateProximityPrompts(part)
+    for _, prompt in ipairs(part:GetDescendants()) do
+        if prompt:IsA("ProximityPrompt") then
+            prompt.HoldDuration = 0
+            prompt.MaxActivationDistance = MAX_DISTANCE
+            fireproximityprompt(prompt)
+            
+            -- Ativar também nos parentes
+            local parent = part.Parent
+            if parent then
+                for _, parentPrompt in ipairs(parent:GetDescendants()) do
+                    if parentPrompt:IsA("ProximityPrompt") and parentPrompt ~= prompt then
+                        parentPrompt.HoldDuration = 0
+                        parentPrompt.MaxActivationDistance = MAX_DISTANCE
+                        fireproximityprompt(parentPrompt)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Função para teleportar o jogador
+local function teleportPlayer()
+    local character = player.Character
+    if not character then return false end
+    
+    local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+    if not humanoidRootPart then return false end
+    
+    local targetPart = getTargetPart()
+    if not targetPart then return false end
+    
+    -- Verificar se é uma BasePart
+    if not targetPart:IsA("BasePart") then
+        -- Tentar encontrar uma BasePart dentro do objeto
+        local foundPart = targetPart:FindFirstChildWhichIsA("BasePart") or targetPart:FindFirstChild("HumanoidRootPart")
+        if not foundPart then
+            warn("Não foi encontrada uma BasePart no alvo!")
+            return false
+        end
+        targetPart = foundPart
+    end
+    
+    -- Teleportar o jogador
+    local targetCFrame = targetPart.CFrame + Vector3.new(0, 3, 0)
+    humanoidRootPart.CFrame = targetCFrame
+    
+    -- Ativar prompts
+    activateProximityPrompts(targetPart)
+    
+    -- Atualizar contador
+    teleportCount += 1
+    CounterValue.Text = tostring(teleportCount)
+    
+    return true
+end
+
+-- Função para animação de pulso
+local function startPulseAnimation()
+    if pulseAnimation then
+        pulseAnimation:Disconnect()
+    end
+    
+    pulseAnimation = RunService.Heartbeat:Connect(function()
+        local time = tick()
+        local pulse = math.sin(time * 5) * 0.1 + 0.9
+        StatusIndicator.BackgroundColor3 = Color3.fromRGB(60, 220, 60):Lerp(Color3.fromRGB(40, 180, 40), pulse)
+    end)
+end
+
+-- Função para parar animação de pulso
+local function stopPulseAnimation()
+    if pulseAnimation then
+        pulseAnimation:Disconnect()
+        pulseAnimation = nil
+    end
+    StatusIndicator.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+end
+
+-- Função para iniciar/parar o sistema
+local function toggleSystem()
+    isEnabled = not isEnabled
+    
+    if isEnabled then
+        -- Ativar sistema
+        StatusIndicator.BackgroundColor3 = Color3.fromRGB(60, 220, 60)
+        StatusText.Text = "ATIVADO"
+        StatusText.TextColor3 = Color3.fromRGB(60, 220, 60)
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(60, 220, 60)
+        ToggleButton.Text = "PARAR"
+        ToggleIcon.ImageRectOffset = Vector2.new(724, 204)
+        
+        startPulseAnimation()
+        
+        -- Iniciar loop de teleporte
+        teleportLoop = RunService.Heartbeat:Connect(function()
+            teleportPlayer()
+            task.wait(TELEPORT_DELAY)
+        end)
+        
+        -- Primeiro teleporte imediato
+        task.spawn(teleportPlayer)
+        
+        -- Feedback de som (opcional)
+        -- local sound = Instance.new("Sound")
+        -- sound.SoundId = "rbxassetid://9116275662"
+        -- sound.Volume = 0.3
+        -- sound.Parent = ScreenGui
+        -- sound:Play()
+        -- game:GetService("Debris"):AddItem(sound, 2)
+        
+    else
+        -- Desativar sistema
+        StatusIndicator.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+        StatusText.Text = "DESATIVADO"
+        StatusText.TextColor3 = Color3.fromRGB(220, 60, 60)
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+        ToggleButton.Text = "INICIAR"
+        ToggleIcon.ImageRectOffset = Vector2.new(688, 208)
+        
+        stopPulseAnimation()
+        
+        -- Parar loop de teleporte
+        if teleportLoop then
+            teleportLoop:Disconnect()
+            teleportLoop = nil
+        end
+        
+        -- Feedback de som (opcional)
+        -- local sound = Instance.new("Sound")
+        -- sound.SoundId = "rbxassetid://9116276220"
+        -- sound.Volume = 0.3
+        -- sound.Parent = ScreenGui
+        -- sound:Play()
+        -- game:GetService("Debris"):AddItem(sound, 2)
+    end
+end
+
+-- Função para alternar visibilidade da GUI
+local function toggleGUIVisibility()
+    isGUIVisible = not isGUIVisible
+    
+    if isGUIVisible then
+        -- Mostrar overlay de fundo
+        BackgroundOverlay.Visible = true
+        MainContainer.Visible = true
+        
+        -- Animação de entrada
+        MainContainer.Position = UDim2.new(0.5, -200, 0.3, -160)
+        MainContainer.BackgroundTransparency = 1
+        
+        local tweenIn = TweenService:Create(
+            MainContainer,
+            TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            {
+                Position = UDim2.new(0.5, -200, 0.5, -160),
+                BackgroundTransparency = 0
+            }
+        )
+        
+        local overlayTween = TweenService:Create(
+            BackgroundOverlay,
+            TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {BackgroundTransparency = 0.8}
+        )
+        
+        overlayTween:Play()
+        tweenIn:Play()
+        
+        -- Esconder ícone flutuante
+        FloatingIcon.Visible = false
+        
+    else
+        -- Animação de saída
+        local tweenOut = TweenService:Create(
+            MainContainer,
+            TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            {
+                Position = UDim2.new(0.5, -200, 0.7, -160),
+                BackgroundTransparency = 1
+            }
+        )
+        
+        local overlayTween = TweenService:Create(
+            BackgroundOverlay,
+            TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {BackgroundTransparency = 1}
+        )
+        
+        tweenOut:Play()
+        overlayTween:Play()
+        
+        tweenOut.Completed:Connect(function()
+            if not isGUIVisible then
+                BackgroundOverlay.Visible = false
+                MainContainer.Visible = false
+                FloatingIcon.Visible = true
+            end
+        end)
+    end
+end
+
+-- Função para arrastar a GUI
+local function makeDraggable(frame, handle)
+    local dragging = false
+    local dragInput, dragStart, startPos
+    
+    local function update(input)
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+    
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            update(input)
+        end
+    end)
+end
+
+-- Configurar efeitos de hover
+local function setupHoverEffects(button, defaultColor)
+    button.MouseEnter:Connect(function()
+        local tween = TweenService:Create(
+            button,
+            TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {BackgroundColor3 = defaultColor:Lerp(Color3.fromRGB(255, 255, 255), 0.2)}
+        )
+        tween:Play()
+    end)
+    
+    button.MouseLeave:Connect(function()
+        local tween = TweenService:Create(
+            button,
+            TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {BackgroundColor3 = defaultColor}
+        )
+        tween:Play()
+    end)
+end
+
+-- Configurar efeitos de clique
+local function setupClickEffects(button)
+    button.MouseButton1Down:Connect(function()
+        local tween = TweenService:Create(
+            button,
+            TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {Size = UDim2.new(button.Size.X.Scale, button.Size.X.Offset * 0.95, button.Size.Y.Scale, button.Size.Y.Offset * 0.95)}
+        )
+        tween:Play()
+    end)
+    
+    button.MouseButton1Up:Connect(function()
+        local tween = TweenService:Create(
+            button,
+            TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            {Size = UDim2.new(button.Size.X.Scale, button.Size.X.Offset / 0.95, button.Size.Y.Scale, button.Size.Y.Offset / 0.95)}
+        )
+        tween:Play()
+    end)
+end
+
+-- Conectar eventos
+ToggleButton.MouseButton1Click:Connect(toggleSystem)
+CloseButton.MouseButton1Click:Connect(toggleGUIVisibility)
+FloatingIcon.MouseButton1Click:Connect(toggleGUIVisibility)
+
+-- Tornar a GUI arrastável
+makeDraggable(MainContainer, TitleBar)
+
+-- Configurar efeitos
+setupHoverEffects(CloseButton, Color3.fromRGB(40, 40, 40))
+setupHoverEffects(FloatingIcon, Color3.fromRGB(120, 80, 220))
+setupHoverEffects(ToggleButton, isEnabled and Color3.fromRGB(60, 220, 60) or Color3.fromRGB(220, 60, 60))
+
+setupClickEffects(ToggleButton)
+setupClickEffects(FloatingIcon)
+
+-- Efeito de hover no ícone flutuante
+FloatingIcon.MouseEnter:Connect(function()
+    local tween = TweenService:Create(
+        FloatingIcon,
+        TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        {Size = UDim2.new(0, 70, 0, 70)}
+    )
+    tween:Play()
+end)
+
+FloatingIcon.MouseLeave:Connect(function()
+    local tween = TweenService:Create(
+        FloatingIcon,
+        TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        {Size = UDim2.new(0, 60, 0, 60)}
+    )
+    tween:Play()
+end)
+
+-- Limpeza
+player.CharacterRemoving:Connect(function()
+    if teleportLoop then
+        teleportLoop:Disconnect()
+        teleportLoop = nil
+    end
+    if pulseAnimation then
+        pulseAnimation:Disconnect()
+        pulseAnimation = nil
+    end
+end)
+
+-- Inicializar
+print("Kaioso Scripts Premium carregado!")
+print("Localização: GasPlace Slot 4")
+print("Clique no ícone 'K' para abrir a interface")
